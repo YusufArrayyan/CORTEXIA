@@ -89,3 +89,6 @@ frontend/node_modules/.cache/default-development/0.pack
 
 # Local tooling
 .claude/
+
+# Local exports contain participant data and must not be committed.
+/test_reports/local-assessments/

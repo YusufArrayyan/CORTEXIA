@@ -1,4 +1,4 @@
-import json, os, tempfile, io
+import json, os, tempfile
 from datetime import datetime,timezone,timedelta
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
 from fastapi.responses import StreamingResponse
@@ -222,27 +222,14 @@ async def delete_session(id:str,user=Depends(current_user)):
 
 @router.get('/sessions/{id}/report')
 async def report(id:str,user=Depends(current_user)):
-    from reportlab.lib.pagesizes import A4
-    from reportlab.platypus import SimpleDocTemplate,Paragraph,Spacer
-    from reportlab.lib.styles import getSampleStyleSheet
-    from xml.sax.saxutils import escape
-    doc=await owned(id,user);buffer=io.BytesIO();styles=getSampleStyleSheet();flow=[]
-    for text,style in [('CORTEXIA | Laporan Sesi','Title'),('Profil belajar, bukan diagnosis klinis.','Heading2'),('Sesi: '+doc['id'],'Normal'),('Tanggal: '+doc['created_at'][:10],'Normal'),('Bacaan: '+doc['text_title'],'Normal'),('Profil: '+doc['profile'],'Heading2'),('Kualitas data: '+doc['quality'],'Normal')]:flow.extend([Paragraph(escape(text),styles[style]),Spacer(1,10)])
-    gaze=doc['metrics'].get('gaze') or {};pron=doc['metrics'].get('pronunciation') or {}
-    rows=[(doc['metrics'].get(k),label) for k,label in [('accuracy','Ketepatan kata (%)'),('wer','WER (%)'),('wpm','Kata per menit'),('on_text_percent','Pandangan di area teks (%)'),('gaze_coverage','Cakupan data gaze (%)'),('fixations','Jumlah fiksasi'),('mean_fixation_ms','Rerata durasi fiksasi (ms)')]]
-    rows+=[(gaze.get(k),label) for k,label in [('regressions_within_line','Regresi dalam baris'),('regressions_between_line','Regresi antar baris'),('skipped_words_percent','Kata tidak tertatap (%)'),('reading_order_percent','Keteraturan alur baca (%)')]]
-    rows.append((pron.get('mean_confidence'),'Kejelasan pelafalan rata-rata (%)'))
-    rows.append((doc['metrics'].get('asr_confidence'),'Keyakinan transkripsi otomatis (%)'))
-    for value,label in rows:flow.append(Paragraph(escape(f'{label}: {value if value is not None else "Belum tersedia"}'),styles['Normal']))
-    for line in doc.get('quality_reasons') or []:flow.append(Paragraph(escape('• '+line),styles['Normal']))
-    fused=doc['metrics'].get('multimodal') or {}
-    if fused:
-        flow.extend([Spacer(1,10),Paragraph(escape('Bukti gabungan ('+fused.get('basis','')+')'),styles['Heading3'])])
-        for line in [fused.get('pattern'),fused.get('explanation'),'Kata sulit di kedua modalitas: '+', '.join(w['word'] for w in fused['agreement_words']) if fused.get('agreement_words') else None]:
-            if line:flow.append(Paragraph(escape(line),styles['Normal']))
-    for line in [doc['profile_method'],*doc['recommendations'],*doc['limitations']]:flow.extend([Spacer(1,10),Paragraph(escape(line),styles['Normal'])])
-    SimpleDocTemplate(buffer,pagesize=A4).build(flow);buffer.seek(0);await audit(user['id'],'export_report',id)
-    return StreamingResponse(buffer,media_type='application/pdf',headers={'Content-Disposition':f'attachment; filename="cortexia-{id[:8]}.pdf"'})
+    from assessment_report import build_assessment_report
+    doc = await owned(id, user)
+    buffer = await run_in_threadpool(build_assessment_report, doc)
+    await audit(user['id'], 'export_report', id)
+    return StreamingResponse(buffer, media_type='application/pdf', headers={
+        'Content-Disposition': f'attachment; filename="cortexia-{id[:8]}.pdf"',
+        'Cache-Control': 'private, no-store',
+    })
 
 @router.post('/pronunciation')
 async def pronunciation(word:str=Form(...),consent:bool=Form(...),audio:UploadFile=File(...),user=Depends(current_user)):
