@@ -128,6 +128,57 @@ def test_student_role_cannot_access_teacher_endpoints(api_client, test_accounts)
     assert research_view.status_code == 403
 
 
+def test_invitation_class_links_student_account(api_client, test_accounts):
+    teacher_token = test_accounts["teacher1"]["token"]
+    student_token = test_accounts["student_user"]["token"]
+    teacher_headers = auth_headers(teacher_token)
+    student_headers = auth_headers(student_token)
+
+    created = api_client.post(
+        f"{API_BASE}/classes",
+        json={"name": "TEST Kelas Undangan", "grade": 4},
+        headers=teacher_headers,
+        timeout=30,
+    )
+    assert created.status_code == 200, created.text
+    classroom = created.json()
+    assert len(classroom["invite_code"]) == 8
+
+    joined = api_client.post(
+        f"{API_BASE}/classes/join",
+        json={"invite_code": classroom["invite_code"].lower()},
+        headers=student_headers,
+        timeout=30,
+    )
+    assert joined.status_code == 200, joined.text
+    assert joined.json()["class_name"] == "TEST Kelas Undangan"
+
+    roster = api_client.get(f"{API_BASE}/classes", headers=teacher_headers, timeout=30)
+    class_entry = next(item for item in roster.json() if item["id"] == classroom["id"])
+    assert class_entry["student_count"] == 1
+    assert class_entry["members"][0]["user_id"] == test_accounts["student_user"]["user"]["id"]
+
+    student_classes = api_client.get(
+        f"{API_BASE}/classes", headers=student_headers, timeout=30
+    )
+    assert any(item["id"] == joined.json()["id"] for item in student_classes.json())
+    assert api_client.get(
+        f"{API_BASE}/classes",
+        headers=auth_headers(test_accounts["teacher2"]["token"]),
+        timeout=30,
+    ).json() == []
+
+    removed = api_client.delete(
+        f"{API_BASE}/classes/{classroom['id']}/members/{joined.json()['id']}",
+        headers=teacher_headers,
+        timeout=30,
+    )
+    assert removed.status_code == 200, removed.text
+    assert api_client.get(
+        f"{API_BASE}/classes", headers=student_headers, timeout=30
+    ).json() == []
+
+
 @pytest.fixture(scope="session")
 def teacher1_entities(api_client, test_accounts):
     token = test_accounts["teacher1"]["token"]

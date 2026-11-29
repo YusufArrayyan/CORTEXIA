@@ -136,9 +136,23 @@ async def create_session(payload:str=Form(...),audio:UploadFile|None=File(None),
     except Exception:raise HTTPException(422,'Data sesi tidak valid.')
     if not data.consent:raise HTTPException(400,'Persetujuan pendamping wajib diberikan sebelum perekaman.')
     if data.mode not in ['gaze','multimodal','speech']:raise HTTPException(422,'Modalitas tidak valid.')
-    owner=data_owner(user)
-    student=await db.students.find_one({'id':data.student_id,'owner_id':owner},{'_id':0})
-    text=await db.texts.find_one({'id':data.text_id,'owner_id':{'$in':['shared',owner]}},{'_id':0})
+    if user['role']=='student':
+        student=await db.students.find_one(
+            {'id':data.student_id,'user_id':user['id'],'status':'joined'},{'_id':0}
+        )
+        if not student and user.get('student_id')==data.student_id:
+            student=await db.students.find_one(
+                {'id':data.student_id,'owner_id':user.get('teacher_id')},{'_id':0}
+            )
+        owner=student['owner_id'] if student else None
+    else:
+        owner=user['id']
+        student=await db.students.find_one(
+            {'id':data.student_id,'owner_id':owner},{'_id':0}
+        )
+    text=await db.texts.find_one(
+        {'id':data.text_id,'owner_id':{'$in':['shared',owner]}},{'_id':0}
+    ) if owner else None
     if not student or not text:raise HTTPException(404,'Siswa atau materi tidak ditemukan.')
     if data.client_request_id:
         existing=await db.sessions.find_one({'owner_id':owner,'client_request_id':data.client_request_id},{'_id':0})
@@ -173,12 +187,35 @@ async def create_session(payload:str=Form(...),audio:UploadFile|None=File(None),
 async def list_sessions(user=Depends(current_user)):
     owner=data_owner(user)
     query={'owner_id':owner}
-    if user['role']=='student':query['student_id']=user['student_id']
+    if user['role']=='student':
+        memberships=await db.students.find(
+            {'user_id':user['id'],'status':'joined'},
+            {'_id':0,'id':1,'owner_id':1}
+        ).to_list(100)
+        member_ids=[m['id'] for m in memberships]
+        if user.get('student_id'):
+            member_ids.append(user['student_id'])
+        query={
+            'owner_id':{'$in':list({owner,*(m['owner_id'] for m in memberships)})},
+            'student_id':{'$in':member_ids},
+        }
     return await db.sessions.find(query,{'_id':0,'gaze_points':0,'layouts':0,'metrics.word_observations':0,'metrics.gaze.scanpath':0,'metrics.gaze.line_timeline':0}).sort('created_at',-1).to_list(300)
 
 async def owned(id,user):
     query={'id':id,'owner_id':data_owner(user)}
-    if user['role']=='student':query['student_id']=user['student_id']
+    if user['role']=='student':
+        memberships=await db.students.find(
+            {'user_id':user['id'],'status':'joined'},
+            {'_id':0,'id':1,'owner_id':1}
+        ).to_list(100)
+        member_ids=[m['id'] for m in memberships]
+        if user.get('student_id'):
+            member_ids.append(user['student_id'])
+        query={
+            'id':id,
+            'owner_id':{'$in':list({data_owner(user),*(m['owner_id'] for m in memberships)})},
+            'student_id':{'$in':member_ids},
+        }
     doc=await db.sessions.find_one(query,{'_id':0})
     if not doc:raise HTTPException(404,'Sesi tidak ditemukan.')
     # Older sessions stored research-model notes alongside measurement limitations.
@@ -212,7 +249,10 @@ async def review(id:str,data:Correction,user=Depends(current_user)):
 
 @router.delete('/sessions/{id}')
 async def delete_session(id:str,user=Depends(current_user)):
-    await owned(id,user);await db.sessions.delete_one({'id':id,'owner_id':data_owner(user)});await audit(user['id'],'delete_session',id);return {'ok':True}
+    doc=await owned(id,user)
+    await db.sessions.delete_one({'id':id,'owner_id':doc['owner_id']})
+    await audit(user['id'],'delete_session',id)
+    return {'ok':True}
 
 @router.get('/sessions/{id}/report')
 async def report(id:str,user=Depends(current_user)):

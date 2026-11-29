@@ -173,6 +173,65 @@ body[data-gaze-preview="corner"] #webgazerVideoContainer{left:auto!important;top
 @media(max-width:900px){.corti-note{align-items:stretch;flex-direction:column}.game-preview{width:100%}}
 @media(max-width:760px){.game-topbar{grid-template-columns:1fr;justify-items:center;gap:12px}.game-meta{justify-self:center;justify-content:center;flex-wrap:wrap}.game-title-pill{font-size:16px}}
 
+/* Improve readability and keep class workflows visually consistent. */
+body{color:#19244c}
+.home-intro{padding:24px 0 30px}
+.home-intro h1{font-size:clamp(34px,4vw,46px);color:#19244c}
+.home-intro p,.page-heading p,.activity-copy p,.corti-message p,.muted{color:#555d70;font-size:15px}
+.activity-card{border-color:#e4e6ed;box-shadow:0 8px 22px -16px #202a48}
+.activity-tag{font-size:12px;color:#3e4772}
+.activity-copy h2{font-size:25px;color:#19244c}
+.activity-copy p{min-height:44px}
+.activity-cta{justify-content:center;font-size:16px}
+.stat small{font-size:13px;color:#50596d}
+.form-stack label,.form-inline label,.class-join-form label{font-size:14px;color:#30384c}
+.form-stack input,.form-stack select,.form-stack textarea,input.field,select.field,textarea.field{font-size:15px}
+.text-button{font-size:14px;color:#414c9b}
+.notice,.empty p,.loading{font-size:14px}
+.empty{color:#555d70}
+.empty h3{color:#29334e}
+.tab-row button{font-size:15px;color:#50596d}
+.tab-row button.active{color:#a63d12}
+.data-table{font-size:14px}
+.data-table th{font-size:13px;color:#41495d}
+.data-table td{color:#3f4658}
+.data-table td strong{color:#19244c}
+.badge{font-size:12px}
+.teacher-nav>a,.teacher-nav-parent{font-size:15px;color:#e3e8f7}
+.teacher-submenu>a{font-size:14px;color:#e3e8f7}
+.sidebar-profile strong{font-size:14px}
+.sidebar-profile small{font-size:12px;color:#d0d7ed}
+.class-page{max-width:1120px}
+.class-join{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,.8fr);gap:28px;align-items:center;margin-bottom:24px}
+.class-join h2,.class-card h2{font-size:22px;color:#19244c}
+.class-join p,.class-card-heading p,.class-empty,.class-membership{margin-top:7px;color:#50596d;font-size:15px;line-height:1.6}
+.class-join-form label{display:block;margin-bottom:8px;font-weight:650}
+.class-join-form .button-row{align-items:stretch}
+.invite-code-input{font-family:monospace!important;font-size:18px!important;letter-spacing:2px!important;text-transform:uppercase}
+.class-list{display:grid;gap:20px}
+.class-card{display:flex;flex-direction:column;gap:20px}
+.class-card-heading{display:flex;justify-content:space-between;align-items:center;gap:20px}
+.class-card-heading>svg{color:#4d5bb0}
+.class-card-heading .badge{margin-bottom:8px}
+.class-invite{display:flex;justify-content:space-between;align-items:center;gap:20px;padding:16px 18px;border:1px solid #dfe3f1;border-radius:14px;background:#f8f9fd}
+.class-invite>div{display:grid;gap:4px}
+.class-invite span{font-size:13px;color:#50596d}
+.class-invite strong{font:800 21px 'Nunito',sans-serif;letter-spacing:2px;color:#19244c}
+.class-membership{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.class-membership strong{color:#287453}
+.class-membership span{color:#50596d}
+.class-empty{margin:0}
+.class-page .class-list .panel{padding:24px}
+.class-page .data-table th,.class-page .data-table td{padding:14px 16px}
+.class-page .icon-button{width:38px;height:38px;color:#a33d3d}
+@media(max-width:760px){
+ .class-join{grid-template-columns:1fr;padding:20px}
+ .class-invite{align-items:flex-start;flex-direction:column}
+ .class-page .class-list .panel{padding:18px}
+ .class-join-form .button-row{flex-direction:column}
+}
+.action .lucide-arrow-right,.activity-cta .lucide-arrow-right{display:none}
+
 .teacher-app{display:grid;grid-template-columns:252px minmax(0,1fr);min-height:100vh;background:#f7f8fc}
 .teacher-app>.teacher-main{min-width:0}
 .teacher-sidebar{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;padding:26px 18px 18px;background:#18244c;color:#fff;border-right:1px solid #263867;z-index:30}
