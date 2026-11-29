@@ -5,7 +5,7 @@ from fastapi.responses import StreamingResponse
 from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 from pymongo.errors import DuplicateKeyError
-from core import db,uid,now,current_user,audit,Document,data_owner,reader_profile_ids
+from core import db,uid,now,current_user,audit,Document,data_owner
 import fluency
 from analytics import transcribe_pcm,clean_words,analyze,align,normalize,asr_ready
 
@@ -56,6 +56,22 @@ class SessionInput(BaseModel):
 class Correction(BaseModel):
     transcript:str=Field(min_length=1,max_length=10000)
     note:str=Field(default='',max_length=2000)
+
+async def session_access_query(user):
+    owner=data_owner(user)
+    if user['role']!='student':
+        return {'owner_id':owner}
+    memberships=await db.students.find(
+        {'user_id':user['id'],'status':'joined'},
+        {'_id':0,'id':1,'owner_id':1}
+    ).to_list(1000)
+    profile_ids=set(await reader_profile_ids(user))
+    profile_ids.update(member['id'] for member in memberships)
+    owners={owner,*(member['owner_id'] for member in memberships)}
+    return {
+        'owner_id':{'$in':list(owners)},
+        'student_id':{'$in':list(profile_ids)},
+    }
 
 def reading_audio(path, reference):
     import logging
@@ -136,11 +152,24 @@ async def create_session(payload:str=Form(...),audio:UploadFile|None=File(None),
     except Exception:raise HTTPException(422,'Data sesi tidak valid.')
     if not data.consent:raise HTTPException(400,'Persetujuan pendamping wajib diberikan sebelum perekaman.')
     if data.mode not in ['gaze','multimodal','speech']:raise HTTPException(422,'Modalitas tidak valid.')
-    owner=data_owner(user)
-    student=await db.students.find_one({'id':data.student_id,'owner_id':owner},{'_id':0})
-    if user['role']=='student' and data.student_id not in await reader_profile_ids(user):
-        student=None
-    text=await db.texts.find_one({'id':data.text_id,'owner_id':{'$in':['shared',owner]}},{'_id':0})
+    if user['role']=='student':
+        student=await db.students.find_one(
+            {'id':data.student_id,'user_id':user['id'],'status':'joined'},{'_id':0}
+        )
+        profile_ids=await reader_profile_ids(user)
+        if not student and data.student_id in profile_ids:
+            student=await db.students.find_one(
+                {'id':data.student_id,'owner_id':data_owner(user)},{'_id':0}
+            )
+        owner=student['owner_id'] if student else None
+    else:
+        owner=data_owner(user)
+        student=await db.students.find_one(
+            {'id':data.student_id,'owner_id':owner},{'_id':0}
+        )
+    text=await db.texts.find_one(
+        {'id':data.text_id,'owner_id':{'$in':['shared',owner]}},{'_id':0}
+    ) if owner else None
     if not student or not text:raise HTTPException(404,'Siswa atau materi tidak ditemukan.')
     if data.client_request_id:
         idempotency_query={'owner_id':owner,'client_request_id':data.client_request_id}
@@ -177,14 +206,11 @@ async def create_session(payload:str=Form(...),audio:UploadFile|None=File(None),
 
 @router.get('/sessions',response_model=list[Document])
 async def list_sessions(user=Depends(current_user)):
-    owner=data_owner(user)
-    query={'owner_id':owner}
-    if user['role']=='student':query['student_id']={'$in':await reader_profile_ids(user)}
+    query=await session_access_query(user)
     return await db.sessions.find(query,{'_id':0,'gaze_points':0,'layouts':0,'metrics.word_observations':0,'metrics.gaze.scanpath':0,'metrics.gaze.line_timeline':0}).sort('created_at',-1).to_list(300)
 
 async def owned(id,user):
-    query={'id':id,'owner_id':data_owner(user)}
-    if user['role']=='student':query['student_id']={'$in':await reader_profile_ids(user)}
+    query={'id':id,**await session_access_query(user)}
     doc=await db.sessions.find_one(query,{'_id':0})
     if not doc:raise HTTPException(404,'Sesi tidak ditemukan.')
     # Older sessions stored research-model notes alongside measurement limitations.
@@ -218,7 +244,10 @@ async def review(id:str,data:Correction,user=Depends(current_user)):
 
 @router.delete('/sessions/{id}')
 async def delete_session(id:str,user=Depends(current_user)):
-    await owned(id,user);await db.sessions.delete_one({'id':id,'owner_id':data_owner(user)});await audit(user['id'],'delete_session',id);return {'ok':True}
+    doc=await owned(id,user)
+    await db.sessions.delete_one({'id':id,'owner_id':doc['owner_id']})
+    await audit(user['id'],'delete_session',id)
+    return {'ok':True}
 
 @router.get('/sessions/{id}/report')
 async def report(id:str,user=Depends(current_user)):

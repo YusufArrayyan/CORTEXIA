@@ -30,7 +30,13 @@ async def initialize_content():
 @router.get('/texts',response_model=list[Document])
 async def texts(user=Depends(current_user)):
     owner=data_owner(user)
-    return await db.texts.find({'owner_id':{'$in':['shared',owner]}},{'_id':0}).to_list(100)
+    owners=[owner]
+    if user['role']=='student':
+        memberships=await db.class_memberships.find(
+            {'user_id':user['id'],'status':'joined'},{'_id':0,'teacher_id':1}
+        ).to_list(100)
+        owners.extend(m['teacher_id'] for m in memberships)
+    return await db.texts.find({'owner_id':{'$in':['shared',*owners]}},{'_id':0}).to_list(100)
 
 @router.post('/texts',response_model=Document)
 async def add_text(data:TextInput,user=Depends(teacher)):
@@ -55,23 +61,32 @@ async def delete_text(id:str,user=Depends(teacher)):
 async def students(user=Depends(current_user)):
     owner=data_owner(user)
     if user['role']=='student':
-        ids=await reader_profile_ids(user)
-        return await db.students.find({'owner_id':owner,'id':{'$in':ids}},
-            {'_id':0,'login_code':0,'login_code_hash':0}).to_list(500)
-    return await db.students.find({'owner_id':owner},
-        {'_id':0,'login_code':0,'login_code_hash':0}).to_list(500)
+        profile_ids=await reader_profile_ids(user)
+        return await db.students.find(
+            {'$or':[
+                {'user_id':user['id'],'status':'joined'},
+                {'owner_id':owner,'id':{'$in':profile_ids}},
+            ]},
+            {'_id':0,'login_code':0,'login_code_hash':0}
+        ).to_list(500)
+    return await db.students.find(
+        {'owner_id':owner},{'_id':0,'login_code':0,'login_code_hash':0}
+    ).to_list(500)
 
 @router.post('/students',response_model=Document)
 async def add_student(data:StudentInput,user=Depends(current_user)):
     if user['role'] not in ['teacher','student']:
         raise HTTPException(403,'Akun ini tidak dapat menambahkan profil pembaca.')
+    values=data.model_dump()
     owner=data_owner(user)
-    doc={**data.model_dump(),'id':uid(),'owner_id':owner,'created_at':now()}
-    if user['role']=='student':
-        doc['account_id']=user['id']
-        if user.get('teacher_id'):doc['teacher_id']=user['teacher_id']
-    else:
+    doc={**values,'id':uid(),'owner_id':owner,'created_at':now()}
+    if user['role']=='teacher':
+        doc['login_code_hash']=bcrypt.hashpw(login_code.encode(),bcrypt.gensalt()).decode()
         doc['teacher_id']=user['id']
+    else:
+        doc['account_id']=user['id']
+        if user.get('teacher_id'):
+            doc['teacher_id']=user['teacher_id']
     await db.students.insert_one(doc.copy())
     await audit(user['id'],'create_student',doc['id'])
     return doc
@@ -85,31 +100,13 @@ async def edit_student(id:str,data:StudentInput,user=Depends(current_user)):
     else:
         raise HTTPException(403,'Akun ini tidak dapat mengubah profil pembaca.')
     updated=await db.students.find_one_and_update(
-        query,{'$set':data.model_dump()},return_document=ReturnDocument.AFTER,
+        query,{'$set':{'alias':data.alias,'grade':data.grade}},
+        return_document=ReturnDocument.AFTER,
         projection={'_id':0,'login_code':0,'login_code_hash':0})
-    if not updated:raise HTTPException(404,'Profil pembaca tidak ditemukan.')
+    if not updated:
+        raise HTTPException(404,'Profil pembaca tidak ditemukan.')
     await audit(user['id'],'edit_student',id)
     return updated
-
-@router.get('/students/accounts')
-async def student_accounts(user=Depends(teacher)):
-    accounts=await db.users.find({'role':'student','teacher_id':user['id']},
-        {'_id':0,'id':1,'name':1,'email':1,'created_at':1}).sort('name',1).to_list(500)
-    grouped=[]
-    for account in accounts:
-        profiles=await db.students.find(
-            {'account_id':account['id'],'owner_id':user['id']},
-            {'_id':0,'login_code':0,'login_code_hash':0}).sort('alias',1).to_list(500)
-        legacy_id=await db.users.find_one(
-            {'id':account['id'],'student_id':{'$exists':True}},
-            {'_id':0,'student_id':1})
-        if legacy_id and not any(p['id']==legacy_id['student_id'] for p in profiles):
-            profile=await db.students.find_one(
-                {'id':legacy_id['student_id'],'owner_id':user['id']},
-                {'_id':0,'login_code':0,'login_code_hash':0})
-            if profile:profiles.append(profile)
-        grouped.append({**account,'profiles':profiles})
-    return grouped
 
 @router.delete('/students/{id}')
 async def delete_student(id:str,user=Depends(current_user)):
@@ -135,17 +132,51 @@ async def dashboard(user=Depends(current_user)):
     owner=data_owner(user)
     query={'owner_id':owner}
     if user['role']=='student':
-        query['student_id']={'$in':await reader_profile_ids(user)}
+        memberships=await db.students.find(
+            {'user_id':user['id'],'status':'joined'},
+            {'_id':0,'id':1,'owner_id':1}
+        ).to_list(100)
+        member_ids=[m['id'] for m in memberships]
+        profile_ids=await reader_profile_ids(user)
+        if user.get('student_id'):
+            member_ids.append(user['student_id'])
+        owners=list({owner,*(m['owner_id'] for m in memberships)})
+        session_query={'owner_id':{'$in':owners},'student_id':{'$in':member_ids}}
+        if profile_ids:
+            session_query={'$or':[
+                session_query,
+                {'owner_id':owner,'student_id':{'$in':profile_ids}},
+            ]}
+        query=session_query
     # Ringkasan saja: data tatapan/kata mentah hanya diambil di halaman hasil sesi.
     light={'_id':0,'gaze_points':0,'segments':0,'layouts':0,'words':0,'reference':0,'metrics.annotations':0,'metrics.word_observations':0,'metrics.gaze.scanpath':0,'metrics.gaze.line_timeline':0,'metrics.gaze.words':0,'metrics.pronunciation.words':0}
     rows=await db.sessions.find(query,light).sort('created_at',-1).to_list(300)
     # Rerata ketepatan hanya dari sesi dengan transkrip andal (sesi lama tanpa field dianggap andal).
     with_accuracy=[r for r in rows if r.get('metrics',{}).get('accuracy') is not None]
     valid=[r for r in with_accuracy if r['metrics'].get('speech_reliable',True)]
-    practices=await db.practices.find(query,{'_id':0,'words':0,'assessment.words':0,'assessment.forced_choice.competitors':0}).sort('created_at',-1).to_list(100)
-    student_count=(len(await reader_profile_ids(user))
-                   if user['role']=='student' else await db.students.count_documents({'owner_id':owner}))
-    return {'students':student_count,'session_count':len(rows),'average_accuracy':round(sum(r['metrics']['accuracy'] for r in valid)/len(valid),1) if valid else None,'accuracy_sessions':len(valid),'accuracy_sessions_excluded':len(with_accuracy)-len(valid),'reading_minutes':round(sum(r.get('duration',0) for r in rows)/60,1),'sessions':rows,'practice_count':await db.practices.count_documents(query),'practices':practices}
+    practice_query=query
+    student_count=await db.students.count_documents({'owner_id':owner})
+    if user['role']=='student':
+        practice_query={'$or':[query,{'owner_id':user['id']}]}
+        student_count=len(set(member_ids+profile_ids))
+    else:
+        accounts=await db.students.find(
+            {'owner_id':owner,'$or':[
+                {'user_id':{'$exists':True}},
+                {'account_id':{'$exists':True}},
+            ]},
+            {'_id':0,'user_id':1}
+        ).to_list(500)
+        account_ids=[s['user_id'] for s in accounts if s.get('user_id')]
+        linked=await db.students.find(
+            {'owner_id':owner,'account_id':{'$exists':True}},
+            {'_id':0,'account_id':1}
+        ).to_list(500)
+        account_ids.extend(s['account_id'] for s in linked)
+        practice_owners=[owner,*account_ids]
+        practice_query={'owner_id':{'$in':practice_owners}}
+    practices=await db.practices.find(practice_query,{'_id':0,'words':0,'assessment.words':0,'assessment.forced_choice.competitors':0}).sort('created_at',-1).to_list(100)
+    return {'students':student_count,'session_count':len(rows),'average_accuracy':round(sum(r['metrics']['accuracy'] for r in valid)/len(valid),1) if valid else None,'accuracy_sessions':len(valid),'accuracy_sessions_excluded':len(with_accuracy)-len(valid),'reading_minutes':round(sum(r.get('duration',0) for r in rows)/60,1),'sessions':rows,'practice_count':await db.practices.count_documents(practice_query),'practices':practices}
 
 @router.get('/audit',response_model=list[Document])
 async def audit_log(user=Depends(teacher)):

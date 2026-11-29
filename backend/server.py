@@ -8,10 +8,15 @@ from content import router as content_router, initialize_content
 from sessions import router as sessions_router
 from research import router as research_router
 from games import router as games_router
+from classes import router as classes_router
 
 @asynccontextmanager
 async def lifespan(app):
     await db.users.create_index('email', unique=True)
+    await db.classes.create_index('invite_code', unique=True)
+    await db.class_memberships.create_index(
+        [('class_id', 1), ('user_id', 1)], unique=True, name='class_member'
+    )
     await db.tokens.create_index('expires_at', expireAfterSeconds=0)
     await db.invite_codes.create_index('code_hash', unique=True)
     await db.sessions.create_index([('owner_id', 1), ('created_at', -1)])
@@ -31,7 +36,7 @@ async def lifespan(app):
 
 app = FastAPI(title='CORTEXIA', lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=os.environ['CORS_ORIGINS'].split(','), allow_credentials=False, allow_methods=['*'], allow_headers=['*'])
-for router in (auth_router, content_router, sessions_router, research_router, games_router):
+for router in (auth_router, content_router, sessions_router, research_router, games_router, classes_router):
     app.include_router(router, prefix='/api')
 
 @app.get('/api/health')

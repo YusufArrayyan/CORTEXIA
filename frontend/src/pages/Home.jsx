@@ -1,5 +1,114 @@
 import { Link } from 'react-router-dom';
-import { ArrowUpRight,ArrowRight,Eye,Mic,BookOpen,Sparkles,Gamepad2 } from 'lucide-react';
+import { BookOpen, Eye, Gamepad2, Mic } from 'lucide-react';
 import { useAuth } from '../components/Auth';
-const activities=[{id:'eye',tag:'LATIHAN MATA',title:'Ikuti keajaiban kata.',name:'Eye Tracking',desc:'Petualangan kecil untuk mata yang penuh rasa ingin tahu.',image:'eye',icon:Eye,to:'/reading?mode=gaze',button:'Latihan mata',color:'blue',meta:'Fokus & pandangan'},{id:'speech',tag:'LATIHAN SUARA',title:'Suaramu, ceritamu.',name:'Pelafalan Kata',desc:'Kenali bunyi, ucapkan kata, dan temukan percaya dirimu.',image:'speech',icon:Mic,to:'/pronunciation',button:'Ayo ucapkan',color:'yellow',meta:'Bunyi & pelafalan'},{id:'reading',tag:'PETUALANGAN LENGKAP',title:'Buka dunia cerita.',name:'Reading Assessment',desc:'Satukan mata dan suara dalam petualangan membaca yang seru.',image:'reading',icon:BookOpen,to:'/reading',button:'Mulai membaca',color:'orange',meta:'Mata + suara'}];
-export default function Home(){const {user}=useAuth();return <div className="home-page content-width"><div className="welcome-row"><span data-testid="greeting">Hai, {user?user.name.split(' ')[0]:'Sahabat CORTI'}! <span className="wave">✦</span></span></div><section className="home-intro"><div className="intro-eyebrow" data-testid="intro-label"><Sparkles size={14}/> LANGKAH KECIL, CERITA BESAR</div><h1 data-testid="home-title">Mau coba apa <span>hari ini?<svg viewBox="0 0 260 14" aria-hidden="true"><path d="M4 9 Q125 -2 252 6"/></svg></span></h1><p data-testid="home-description">Setiap anak punya cara belajar yang istimewa.<br/>Temukan petualanganmu bersama CORTI!</p><span className="intro-spark spark-left" aria-hidden="true">✧</span><span className="intro-spark spark-right" aria-hidden="true">✦</span></section><section className="activity-grid" aria-label="Pilihan aktivitas">{activities.map((a,i)=><article key={a.id} className={`activity-card ${a.color}`} style={{animationDelay:`${i*100}ms`}} data-testid={`activity-${a.id}`}><div className="activity-top"><span className="activity-tag"><a.icon size={14}/>{a.tag}</span><span className="activity-number">0{i+1}</span></div><div className="activity-art"><img src={`${process.env.PUBLIC_URL}/assets/${a.image}.png`} alt={a.name}/></div><div className="activity-copy"><span className="activity-subtitle">{a.title}</span><h2 data-testid={`activity-title-${a.id}`}>{a.name}</h2><p>{a.desc}</p></div><div className="activity-meta"><a.icon size={14}/>{a.meta}</div><Link className={`activity-cta ${a.color}`} to={a.to} data-testid={`start-${a.id}`}>{a.button}<ArrowRight size={20}/></Link></article>)}</section><section className="corti-note"><div className="corti-message"><img src={`${process.env.PUBLIC_URL}/assets/corti.png`} alt="CORTI"/><div><strong data-testid="corti-note-title">Bukan tentang cepat. Tentang berani mencoba.</strong><p data-testid="corti-note-description">Aku siap menemanimu, satu kata setiap hari.</p></div></div><Link className="game-preview" to="/games" data-testid="home-games-link" aria-label="Buka Game Center"><div><Gamepad2 size={21}/><strong>Belajar juga bisa sambil bermain.</strong></div><span className="game-preview-action">Jelajahi Game Center<ArrowUpRight size={18}/></span></Link></section></div>;}
+
+const activities = [
+  {
+    id: 'eye',
+    tag: 'LATIHAN MATA',
+    title: 'Eye Tracking',
+    desc: 'Latihan fokus dan mengikuti kata.',
+    image: 'eye',
+    icon: Eye,
+    to: '/reading?mode=gaze',
+    button: 'Latihan mata',
+    color: 'blue',
+  },
+  {
+    id: 'speech',
+    tag: 'LATIHAN SUARA',
+    title: 'Pelafalan Kata',
+    desc: 'Latih bunyi dan pelafalan kata.',
+    image: 'speech',
+    icon: Mic,
+    to: '/pronunciation',
+    button: 'Mulai latihan',
+    color: 'yellow',
+  },
+  {
+    id: 'reading',
+    tag: 'MEMBACA',
+    title: 'Reading Assessment',
+    desc: 'Berlatih membaca dengan suara dan pandangan.',
+    image: 'reading',
+    icon: BookOpen,
+    to: '/reading',
+    button: 'Mulai membaca',
+    color: 'orange',
+  },
+];
+
+export default function Home() {
+  const { user } = useAuth();
+
+  return (
+    <div className="home-page content-width">
+      <div className="welcome-row">
+        <span data-testid="greeting">
+          Hai, {user ? user.name.split(' ')[0] : 'Sahabat CORTI'}!
+        </span>
+      </div>
+      <section className="home-intro">
+        <h1 data-testid="home-title">Mau coba apa hari ini?</h1>
+        <p data-testid="home-description">
+          Pilih latihan yang ingin kamu mulai.
+        </p>
+      </section>
+      <section className="activity-grid" aria-label="Pilihan aktivitas">
+        {activities.map(activity => (
+          <article
+            key={activity.id}
+            className={`activity-card ${activity.color}`}
+            data-testid={`activity-${activity.id}`}
+          >
+            <div className="activity-top">
+              <span className="activity-tag">
+                <activity.icon size={16} aria-hidden="true" />
+                {activity.tag}
+              </span>
+            </div>
+            <div className="activity-art">
+              <img
+                src={`${process.env.PUBLIC_URL}/assets/${activity.image}.png`}
+                alt=""
+              />
+            </div>
+            <div className="activity-copy">
+              <h2 data-testid={`activity-title-${activity.id}`}>
+                {activity.title}
+              </h2>
+              <p>{activity.desc}</p>
+            </div>
+            <Link
+              className={`activity-cta ${activity.color}`}
+              to={activity.to}
+              data-testid={`start-${activity.id}`}
+            >
+              {activity.button}
+            </Link>
+          </article>
+        ))}
+      </section>
+      <section className="corti-note">
+        <div className="corti-message">
+          <img src={`${process.env.PUBLIC_URL}/assets/corti.png`} alt="" />
+          <div>
+            <strong data-testid="corti-note-title">
+              Belajar dengan langkahmu sendiri.
+            </strong>
+            <p data-testid="corti-note-description">
+              Latihan dan perkembangan tersimpan di akunmu.
+            </p>
+          </div>
+        </div>
+        <Link className="game-preview" to="/games" data-testid="home-games-link">
+          <div>
+            <Gamepad2 size={21} aria-hidden="true" />
+            <strong>Game Center</strong>
+          </div>
+          <span className="game-preview-action">Lihat permainan</span>
+        </Link>
+      </section>
+    </div>
+  );
+}

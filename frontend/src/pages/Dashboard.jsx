@@ -74,7 +74,7 @@ export default function Dashboard({teacher=false}){
 
  return <div className={teacherView?'page teacher-dashboard':'page'}>
   <PageHeading eyebrow={teacherView?'RUANG GURU':'SETIAP LANGKAH BERARTI'} title={teacherView?'Analitik Pembelajaran':'Perjalanan belajarmu.'} description={teacherView?'Pantau aktivitas, riwayat, dan kemajuan kemampuan membaca siswa.':'Cerita, latihan, dan keberanianmu tersimpan di sini.'}>
-   <div className="button-row"><Link data-testid="dashboard-start-session" to="/reading" className="action"><Plus size={16} style={{display:'inline',marginRight:5}}/>Sesi baru</Link></div>
+   <div className="button-row"><Link data-testid="dashboard-start-session" to={isTeacher?'/classes':'/reading'} className="action"><Plus size={16} style={{display:'inline',marginRight:5}}/>{isTeacher?'Kelola kelas':'Sesi baru'}</Link></div>
   </PageHeading>
   <div className="stats-grid">{[{label:'Profil pembaca',value:data.students,icon:Users},{label:'Sesi membaca',value:data.session_count,icon:BookOpen},{label:'Ketepatan rata-rata',value:data.average_accuracy===null?'—':`${data.average_accuracy}%`,icon:Target},{label:'Menit membaca',value:data.reading_minutes,icon:Clock}].map((s,i)=><div className="stat" key={s.label}><span className="stat-icon"><s.icon size={21}/></span><div><strong data-testid={`dashboard-stat-${i}`}>{s.value}</strong><small>{s.label}</small></div></div>)}</div>
   <div className="tab-row">{[['sessions','Riwayat Sesi'],['practices','Riwayat Latihan'],['students','Profil Pembaca'],['trends','Perkembangan'],...(isTeacher?[['audit','Jejak Aktivitas']]:[])].map(([id,label])=><button key={id} data-testid={`dashboard-tab-${id}`} className={tab===id?'active':''} onClick={()=>pickTab(id)}>{label}</button>)}</div>
