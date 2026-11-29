@@ -57,6 +57,22 @@ class Correction(BaseModel):
     transcript:str=Field(min_length=1,max_length=10000)
     note:str=Field(default='',max_length=2000)
 
+async def session_access_query(user):
+    owner=data_owner(user)
+    if user['role']!='student':
+        return {'owner_id':owner}
+    memberships=await db.students.find(
+        {'user_id':user['id'],'status':'joined'},
+        {'_id':0,'id':1,'owner_id':1}
+    ).to_list(1000)
+    profile_ids=set(await reader_profile_ids(user))
+    profile_ids.update(member['id'] for member in memberships)
+    owners={owner,*(member['owner_id'] for member in memberships)}
+    return {
+        'owner_id':{'$in':list(owners)},
+        'student_id':{'$in':list(profile_ids)},
+    }
+
 def reading_audio(path, reference):
     import logging
     import pronunciation as pr
@@ -140,13 +156,14 @@ async def create_session(payload:str=Form(...),audio:UploadFile|None=File(None),
         student=await db.students.find_one(
             {'id':data.student_id,'user_id':user['id'],'status':'joined'},{'_id':0}
         )
-        if not student and user.get('student_id')==data.student_id:
+        profile_ids=await reader_profile_ids(user)
+        if not student and data.student_id in profile_ids:
             student=await db.students.find_one(
-                {'id':data.student_id,'owner_id':user.get('teacher_id')},{'_id':0}
+                {'id':data.student_id,'owner_id':data_owner(user)},{'_id':0}
             )
         owner=student['owner_id'] if student else None
     else:
-        owner=user['id']
+        owner=data_owner(user)
         student=await db.students.find_one(
             {'id':data.student_id,'owner_id':owner},{'_id':0}
         )
@@ -155,7 +172,9 @@ async def create_session(payload:str=Form(...),audio:UploadFile|None=File(None),
     ) if owner else None
     if not student or not text:raise HTTPException(404,'Siswa atau materi tidak ditemukan.')
     if data.client_request_id:
-        existing=await db.sessions.find_one({'owner_id':owner,'client_request_id':data.client_request_id},{'_id':0})
+        idempotency_query={'owner_id':owner,'client_request_id':data.client_request_id}
+        if user['role']=='student':idempotency_query['student_id']=student['id']
+        existing=await db.sessions.find_one(idempotency_query,{'_id':0})
         if existing:return existing
     speech=await session_speech(audio,text['content']) if audio and audio.filename else {'transcript':'','words':[]}
     duration=speech.get('audio_duration',data.duration)
@@ -177,45 +196,21 @@ async def create_session(payload:str=Form(...),audio:UploadFile|None=File(None),
     try:await db.sessions.insert_one(doc.copy())
     except DuplicateKeyError:
         # Dua request bersamaan dengan kunci yang sama: kembalikan sesi yang tersimpan lebih dulu.
-        existing=await db.sessions.find_one({'owner_id':owner,'client_request_id':data.client_request_id},{'_id':0})
+        idempotency_query={'owner_id':owner,'client_request_id':data.client_request_id}
+        if user['role']=='student':idempotency_query['student_id']=student['id']
+        existing=await db.sessions.find_one(idempotency_query,{'_id':0})
         if existing:return existing
-        raise
+        raise HTTPException(409,'Kunci permintaan sesi sudah digunakan oleh profil lain.')
     await audit(owner,'create_session',doc['id'])
     return doc
 
 @router.get('/sessions',response_model=list[Document])
 async def list_sessions(user=Depends(current_user)):
-    owner=data_owner(user)
-    query={'owner_id':owner}
-    if user['role']=='student':
-        memberships=await db.students.find(
-            {'user_id':user['id'],'status':'joined'},
-            {'_id':0,'id':1,'owner_id':1}
-        ).to_list(100)
-        member_ids=[m['id'] for m in memberships]
-        if user.get('student_id'):
-            member_ids.append(user['student_id'])
-        query={
-            'owner_id':{'$in':list({owner,*(m['owner_id'] for m in memberships)})},
-            'student_id':{'$in':member_ids},
-        }
+    query=await session_access_query(user)
     return await db.sessions.find(query,{'_id':0,'gaze_points':0,'layouts':0,'metrics.word_observations':0,'metrics.gaze.scanpath':0,'metrics.gaze.line_timeline':0}).sort('created_at',-1).to_list(300)
 
 async def owned(id,user):
-    query={'id':id,'owner_id':data_owner(user)}
-    if user['role']=='student':
-        memberships=await db.students.find(
-            {'user_id':user['id'],'status':'joined'},
-            {'_id':0,'id':1,'owner_id':1}
-        ).to_list(100)
-        member_ids=[m['id'] for m in memberships]
-        if user.get('student_id'):
-            member_ids.append(user['student_id'])
-        query={
-            'id':id,
-            'owner_id':{'$in':list({data_owner(user),*(m['owner_id'] for m in memberships)})},
-            'student_id':{'$in':member_ids},
-        }
+    query={'id':id,**await session_access_query(user)}
     doc=await db.sessions.find_one(query,{'_id':0})
     if not doc:raise HTTPException(404,'Sesi tidak ditemukan.')
     # Older sessions stored research-model notes alongside measurement limitations.

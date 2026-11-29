@@ -28,6 +28,12 @@ export const AuthProvider = ({ children }) => {
     }
   }, []);
 
+  const refreshUser = async () => {
+    const response = await api.get('/auth/me');
+    setUser(response.data);
+    return response.data;
+  };
+
   const submit = async event => {
     event.preventDefault();
     setBusy(true);
@@ -64,7 +70,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   return (
-    <AuthContext.Provider value={{ user, ready, login, logout }}>
+    <AuthContext.Provider value={{ user, ready, refreshUser, login, logout }}>
       {children}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="auth-dialog" data-testid="auth-modal">
