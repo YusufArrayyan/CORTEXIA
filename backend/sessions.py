@@ -5,7 +5,7 @@ from fastapi.responses import StreamingResponse
 from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 from pymongo.errors import DuplicateKeyError
-from core import db,uid,now,current_user,audit,Document,data_owner
+from core import db,uid,now,current_user,audit,Document,data_owner,reader_profile_ids
 import fluency
 from analytics import transcribe_pcm,clean_words,analyze,align,normalize,asr_ready
 
