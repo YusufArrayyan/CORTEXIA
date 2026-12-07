@@ -5,7 +5,7 @@ from pathlib import Path
 from fastapi import APIRouter,Depends,HTTPException,UploadFile,File,BackgroundTasks
 from pydantic import BaseModel
 from core import teacher,db,audit,uid,Document
-from ml_pipeline import DATA,MODELS,dataset_frame,train
+from ml_pipeline import DATA,MODELS,dataset_frame,dataset_quality,train
 
 router=APIRouter(tags=['research'])
 class TrainingInput(BaseModel):algorithm:str='logistic'
@@ -40,7 +40,7 @@ def reports_for(user):
 async def research(user=Depends(teacher)):
     frame=await asyncio.to_thread(dataset_frame);reports=reports_for(user)
     return {'turead':json.loads(Path(__file__).with_name('turead_summary.json').read_text(encoding='utf-8-sig')),
-            'name':'ETDD70 v2','participants':int(frame.subject_id.nunique()),'recordings':len(frame),'tasks':frame.task.unique().tolist(),'features':len(frame.columns)-3,'labels':{'non-dyslexic':35,'dyslexic':35},'language':'Ceko','age':'9–10 tahun','frequency':'250 Hz','source':'Lampiran ETDD70_v2.zip','citation':'Dostalova et al. (2024), doi:10.5281/zenodo.13332134','subjects':sorted(frame.subject_id.unique().tolist()),'reports':[{k:v for k,v in r.items() if k!='oof'} for r in reports],'job':await get_job(user['id'])}
+            'name':'ETDD70 v2','participants':int(frame.subject_id.nunique()),'recordings':len(frame),'tasks':frame.task.unique().tolist(),'features':len(frame.columns)-3,'dataset_quality':dataset_quality(frame),'labels':{'non-dyslexic':35,'dyslexic':35},'language':'Ceko','age':'9–10 tahun','frequency':'250 Hz','source':'Lampiran ETDD70_v2.zip','citation':'Dostalova et al. (2024), doi:10.5281/zenodo.13332134','subjects':sorted(frame.subject_id.unique().tolist()),'reports':[{k:v for k,v in r.items() if k!='oof'} for r in reports],'job':await get_job(user['id'])}
 
 async def run_training(user,algorithm,frame=None):
     try:
