@@ -38,6 +38,10 @@ Lalu buka **http://localhost:3000**. Gunakan `localhost`, bukan `127.0.0.1`, kar
 | Suara contoh & game | Piper `id_ID-news_tts-medium`, cadangan suara browser | `backend/models/piper` |
 | Pelacak mata | WebGazer 3.5.3 + MediaPipe FaceMesh (WASM) yang disajikan lokal | `frontend/public/mediapipe` |
 
+## Evaluasi model riset
+
+Evaluasi ETDD70 memakai 5-fold StratifiedGroupKFold dengan pemisahan berdasarkan peserta, sehingga rekaman dari peserta yang sama tidak tersebar antara data latih dan uji. Laporan memisahkan metrik per rekaman dan agregasi probabilitas per peserta, serta menampilkan ringkasan kualitas dataset. Pelatihan menolak label yang bertentangan, kelas yang tidak lengkap, atau kurang dari lima peserta per kelas; nilai fitur yang hilang tetap ditangani oleh imputasi di dalam pipeline.
+
 Uji asap API: `backend/.venv/Scripts/python scripts/smoke_test.py <audio.wav> <kata>`.
 
 Model Vosk Bookbot disertakan di repositori; lisensi Apache-2.0 ada di `backend/models/vosk-id/LICENSE.md`. Skrip setup akan memakai model tersebut jika `am/final.mdl` sudah tersedia.
