@@ -165,7 +165,7 @@ body[data-gaze-preview="corner"] #webgazerVideoContainer{left:auto!important;top
 .game-preview>div svg{flex-shrink:0;color:#666bb0}
 .game-preview strong{font-weight:600}
 .game-preview-action{flex-shrink:0;color:#666bb0;font-weight:700}
-.game-card img{object-fit:contain}
+.game-card img{object-fit:contain;border-radius:24px}
 .gaze-intro img{aspect-ratio:1.57;object-fit:contain}
 .game-topbar{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:14px}
 .game-title-pill{justify-self:center}
@@ -174,7 +174,6 @@ body[data-gaze-preview="corner"] #webgazerVideoContainer{left:auto!important;top
 @media(max-width:900px){.corti-note{align-items:stretch;flex-direction:column}.game-preview{width:100%}}
 @media(max-width:760px){.game-topbar{grid-template-columns:1fr;justify-items:center;gap:12px}.game-meta{justify-self:center;justify-content:center;flex-wrap:wrap}.game-title-pill{font-size:16px}}
 
-/* Improve readability and keep class workflows visually consistent. */
 body{color:#19244c}
 .home-intro{padding:24px 0 30px}
 .home-intro h1{font-size:clamp(34px,4vw,46px);color:#19244c}

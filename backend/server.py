@@ -1,43 +1,77 @@
 import os
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
-from core import db, client
-from auth import router as auth_router
-from content import router as content_router, initialize_content
-from sessions import router as sessions_router
-from research import router as research_router
-from games import router as games_router
-from classes import router as classes_router
+from pathlib import Path
 
-@asynccontextmanager
-async def lifespan(app):
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+
+from core import client, db
+from auth import router as auth_router
+from classes import router as classes_router
+from content import initialize_content, router as content_router
+from games import router as games_router
+from research import interrupt_stale_jobs, router as research_router
+from sessions import router as sessions_router
+
+
+async def _ensure_indexes():
     await db.users.create_index('email', unique=True)
     await db.classes.create_index('invite_code', unique=True)
     await db.class_memberships.create_index(
-        [('class_id', 1), ('user_id', 1)], unique=True, name='class_member'
+        [('class_id', 1), ('user_id', 1)],
+        unique=True,
+        name='class_member',
     )
     await db.tokens.create_index('expires_at', expireAfterSeconds=0)
     await db.invite_codes.create_index('code_hash', unique=True)
     await db.sessions.create_index([('owner_id', 1), ('created_at', -1)])
-    # Idempotensi terpisah per profil agar akun siswa berbanyak profil tidak berbagi kunci.
-    indexes=await db.sessions.index_information()
-    expected_idempotency_key=[('owner_id', 1), ('student_id', 1), ('client_request_id', 1)]
-    if 'idempotency' in indexes and indexes['idempotency']['key']!=expected_idempotency_key:
+
+    indexes = await db.sessions.index_information()
+    expected_idempotency_key = [
+        ('owner_id', 1),
+        ('student_id', 1),
+        ('client_request_id', 1),
+    ]
+    if 'idempotency' in indexes and indexes['idempotency']['key'] != expected_idempotency_key:
         await db.sessions.drop_index('idempotency')
-    await db.sessions.create_index(expected_idempotency_key, unique=True, name='idempotency',
-                                   partialFilterExpression={'client_request_id': {'$type': 'string'}})
+    await db.sessions.create_index(
+        expected_idempotency_key,
+        unique=True,
+        name='idempotency',
+        partialFilterExpression={'client_request_id': {'$type': 'string'}},
+    )
     await db.training_jobs.create_index('user_id', unique=True)
-    from research import interrupt_stale_jobs
+
+
+@asynccontextmanager
+async def lifespan(app):
+    await _ensure_indexes()
     await interrupt_stale_jobs()
     await initialize_content()
     yield
     client.close()
 
+
 app = FastAPI(title='CORTEXIA', lifespan=lifespan)
-app.add_middleware(CORSMiddleware, allow_origins=os.environ['CORS_ORIGINS'].split(','), allow_credentials=False, allow_methods=['*'], allow_headers=['*'])
-for router in (auth_router, content_router, sessions_router, research_router, games_router, classes_router):
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=os.environ['CORS_ORIGINS'].split(','),
+    allow_credentials=False,
+    allow_methods=['*'],
+    allow_headers=['*'],
+)
+
+for router in (
+    auth_router,
+    content_router,
+    sessions_router,
+    research_router,
+    games_router,
+    classes_router,
+):
     app.include_router(router, prefix='/api')
+
 
 @app.get('/api/health')
 async def health():
@@ -45,15 +79,25 @@ async def health():
     from analytics import asr_ready
     from pronunciation import vosk_ready
     import tts
-    return {'status':'ok', 'database':'connected', 'speech_model': 'ready' if asr_ready() or vosk_ready() else 'unavailable', 'pronunciation_model': 'ready' if vosk_ready() else 'unavailable', 'tts': tts.engine() or 'browser-fallback', 'gaze':'WebGazer 3.5.3 (model wajah lokal)', 'paid_services':False}
 
-# Sajikan build React dari proses yang sama (satu port untuk frontend + API).
-# Aktif hanya jika frontend/build ada; lokasi bisa diganti lewat FRONTEND_BUILD_DIR.
-from pathlib import Path
-from fastapi import HTTPException
-from fastapi.responses import FileResponse
+    speech_ready = asr_ready() or vosk_ready()
+    return {
+        'status': 'ok',
+        'database': 'connected',
+        'speech_model': 'ready' if speech_ready else 'unavailable',
+        'pronunciation_model': 'ready' if vosk_ready() else 'unavailable',
+        'tts': tts.engine() or 'browser-fallback',
+        'gaze': 'WebGazer 3.5.3 (model wajah lokal)',
+        'paid_services': False,
+    }
 
-FRONTEND_BUILD = Path(os.environ.get('FRONTEND_BUILD_DIR', Path(__file__).resolve().parent.parent / 'frontend' / 'build')).resolve()
+
+FRONTEND_BUILD = Path(
+    os.environ.get(
+        'FRONTEND_BUILD_DIR',
+        Path(__file__).resolve().parent.parent / 'frontend' / 'build',
+    )
+).resolve()
 
 if (FRONTEND_BUILD / 'index.html').is_file():
     @app.get('/{full_path:path}', include_in_schema=False)
