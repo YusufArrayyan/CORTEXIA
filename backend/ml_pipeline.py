@@ -27,6 +27,76 @@ def dataset_frame():
 
 FEATURE_VERSION='etdd70-trial+roi-v1'
 
+def validate_training_frame(frame):
+    """Validate training inputs without changing the existing CV or imputation flow."""
+    if not isinstance(frame,pd.DataFrame) or frame.empty:
+        raise ValueError('Dataset pelatihan kosong atau tidak valid.')
+    if not frame.columns.is_unique:
+        raise ValueError('Nama kolom dataset harus unik.')
+    if not {'subject_id','label'}.issubset(frame.columns):
+        raise ValueError('Dataset wajib memiliki kolom subject_id dan label.')
+
+    frame=frame.copy()
+    if frame['subject_id'].isna().any() or frame['subject_id'].astype(str).str.strip().eq('').any():
+        raise ValueError('ID peserta tidak boleh kosong.')
+    if frame['label'].isna().any():
+        raise ValueError('Label peserta tidak boleh kosong.')
+    try:
+        labels=pd.to_numeric(frame['label'],errors='raise')
+    except (TypeError,ValueError) as exc:
+        raise ValueError('Label harus berupa angka 0 atau 1.') from exc
+    if not labels.isin([0,1]).all() or set(labels.unique())!={0,1}:
+        raise ValueError('Dataset harus memiliki kedua kelas dengan label 0 atau 1.')
+    frame['subject_id']=frame['subject_id'].astype(str).str.strip()
+    frame['label']=labels.astype(int)
+    if frame.groupby('subject_id')['label'].nunique().gt(1).any():
+        raise ValueError('Setiap peserta hanya boleh memiliki satu label.')
+
+    features=[c for c in frame.columns if c not in ['subject_id','task','label']]
+    if not features:
+        raise ValueError('Dataset harus memiliki setidaknya satu fitur numerik.')
+    try:
+        numeric=frame[features].apply(pd.to_numeric,errors='raise').astype(float)
+    except (TypeError,ValueError) as exc:
+        raise ValueError('Semua fitur pelatihan harus berupa angka.') from exc
+    if np.isinf(numeric.to_numpy()).any():
+        raise ValueError('Fitur pelatihan tidak boleh bernilai tak hingga.')
+    if numeric.isna().all().any():
+        raise ValueError('Setiap fitur harus memiliki setidaknya satu nilai yang tersedia.')
+    frame[features]=numeric
+
+    participant_counts=frame.groupby('label')['subject_id'].nunique()
+    if participant_counts.min()<5:
+        raise ValueError('Validasi 5 fold memerlukan minimal 5 peserta berbeda di setiap kelas.')
+    return frame,features
+
+def dataset_quality(frame):
+    """Ringkasan agregat kualitas dataset untuk membantu interpretasi hasil riset."""
+    features=[c for c in frame.columns if c not in ['subject_id','task','label']]
+    feature_cells=len(frame)*len(features)
+    missing_cells=int(frame[features].isna().sum().sum()) if features else 0
+    class_participants={
+        str(int(label)):int(group['subject_id'].nunique())
+        for label,group in frame.groupby('label')
+    } if 'label' in frame and 'subject_id' in frame else {}
+    conflicting_labels=(
+        int(frame.groupby('subject_id')['label'].nunique().gt(1).sum())
+        if {'subject_id','label'}.issubset(frame.columns) else 0
+    )
+    duplicate_subject_task_rows=(
+        int(frame.duplicated(['subject_id','task']).sum())
+        if {'subject_id','task'}.issubset(frame.columns) else 0
+    )
+    return {
+        'missing_feature_cells':missing_cells,
+        'feature_cells':feature_cells,
+        'missing_feature_percent':round(100*missing_cells/feature_cells,2) if feature_cells else 0.0,
+        'features_with_missing':int(frame[features].isna().any().sum()) if features else 0,
+        'participants_with_conflicting_labels':conflicting_labels,
+        'duplicate_subject_task_rows':duplicate_subject_task_rows,
+        'class_participants':class_participants,
+    }
+
 def _sha256(paths):
     import hashlib
     h=hashlib.sha256()
@@ -53,8 +123,10 @@ def participant_metrics(frame,probabilities,threshold=0.5):
             'confusion_matrix':confusion_matrix(y,pred,labels=[0,1]).tolist()}
 
 def train(algorithm='logistic',import_frame=None,output_dir=None):
+    if algorithm not in ('logistic','forest'):
+        raise ValueError('Algoritme tidak tersedia.')
     frame=import_frame if import_frame is not None else dataset_frame()
-    features=[c for c in frame.columns if c not in ['subject_id','task','label']]
+    frame,features=validate_training_frame(frame)
     X=frame[features].astype(float);y=frame['label'].astype(int);groups=frame['subject_id'].astype(str)
     cv=list(StratifiedGroupKFold(n_splits=5,shuffle=True,random_state=42).split(X,y,groups))
     estimator=RandomForestClassifier(n_estimators=160,max_depth=5,min_samples_leaf=3,random_state=42,n_jobs=2,class_weight='balanced') if algorithm=='forest' else LogisticRegression(max_iter=3000,C=0.1,class_weight='balanced',random_state=42)
@@ -62,7 +134,17 @@ def train(algorithm='logistic',import_frame=None,output_dir=None):
     predictions=cross_val_predict(model,X,y,cv=cv,method='predict')
     probabilities=cross_val_predict(model,X,y,cv=cv,method='predict_proba')[:,1]
     baseline=cross_val_predict(DummyClassifier(strategy='most_frequent'),X,y,cv=cv)
-    fold_scores=[{'fold':i+1,'train_participants':len(set(groups.iloc[tr])),'test_participants':len(set(groups.iloc[te])),'overlap':len(set(groups.iloc[tr])&set(groups.iloc[te])),'macro_f1':round(f1_score(y.iloc[te],predictions[te],average='macro'),4)} for i,(tr,te) in enumerate(cv)]
+    fold_scores=[]
+    for i,(tr,te) in enumerate(cv):
+        participant_level=participant_metrics(frame.iloc[te],probabilities[te])
+        fold_scores.append({
+            'fold':i+1,
+            'train_participants':len(set(groups.iloc[tr])),
+            'test_participants':len(set(groups.iloc[te])),
+            'overlap':len(set(groups.iloc[tr])&set(groups.iloc[te])),
+            'macro_f1':round(f1_score(y.iloc[te],predictions[te],average='macro'),4),
+            'participant_level':participant_level,
+        })
     model.fit(X,y)
     importance=np.abs(estimator.coef_[0]) if algorithm!='forest' else estimator.feature_importances_
     version=datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')
