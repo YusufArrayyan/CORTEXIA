@@ -6,6 +6,40 @@ import {useAuth} from '../components/Auth';
 import {Action,Back,PageHeading,Notice,Loading} from '../components/Common';
 import {Heatmap} from '../components/Heatmap';
 const tasks={'T1_Syllables':'Suku kata','T4_Meaningful_Text':'Teks bermakna','T5_Pseudo_Text':'Teks semu'};
+function DatasetQualityCard({quality}){
+ return <section className="panel mt-20" data-testid="dataset-quality">
+  <h2 className="section-title" style={{marginTop:0}}>Pemeriksaan kualitas dataset</h2>
+  <p className="readable-note">Ringkasan ini tidak mengubah atau membuang data; gunakan untuk memahami batas evaluasi.</p>
+  <div className="dataset-meta">
+   <div><b>Nilai fitur kosong</b>{quality.missing_feature_cells} dari {quality.feature_cells} ({quality.missing_feature_percent}%)</div>
+   <div><b>Fitur dengan nilai kosong</b>{quality.features_with_missing}</div>
+   <div><b>Label peserta bertentangan</b>{quality.participants_with_conflicting_labels}</div>
+   <div><b>Baris peserta–tugas duplikat</b>{quality.duplicate_subject_task_rows}</div>
+   <div><b>Peserta per label</b>{Object.entries(quality.class_participants).map(([label,count])=>`${label}: ${count}`).join(' · ')}</div>
+  </div>
+ </section>;
+}
+function ParticipantMetricsCard({metrics,folds}){
+ return <section className="panel mt-20" data-testid="participant-level-metrics">
+  <h2 className="section-title" style={{marginTop:0}}>Evaluasi tingkat peserta</h2>
+  <p className="readable-note">Probabilitas rekaman peserta dirata-ratakan sebelum klasifikasi. Ini melengkapi metrik per rekaman dan bukan hasil diagnosis.</p>
+  <div className="dataset-meta">
+   <div><b>Macro-F1</b>{metrics.macro_f1.toFixed(4)} · baseline {metrics.baseline_macro_f1.toFixed(4)}</div>
+   <div><b>Akurasi</b>{(metrics.accuracy*100).toFixed(2)}%</div>
+   <div><b>Peserta</b>{metrics.participants}</div>
+  </div>
+  {folds?.some(fold=>fold.participant_level)&&<div className="table-wrap mt-20">
+   <table className="data-table" data-testid="participant-fold-results">
+    <thead><tr><th>Fold</th><th>Peserta uji</th><th>Macro-F1 peserta</th><th>Akurasi peserta</th></tr></thead>
+    <tbody>{folds.map(fold=><tr key={fold.fold}>
+     <td>{fold.fold}</td><td>{fold.test_participants}</td>
+     <td>{fold.participant_level?fold.participant_level.macro_f1.toFixed(4):'—'}</td>
+     <td>{fold.participant_level?`${(fold.participant_level.accuracy*100).toFixed(2)}%`:'—'}</td>
+    </tr>)}</tbody>
+   </table>
+  </div>}
+ </section>;
+}
 export default function Research(){const {user}=useAuth();const [data,setData]=useState(null),[error,setError]=useState(''),[algorithm,setAlgorithm]=useState('logistic'),[busy,setBusy]=useState(false),[selectedModel,setSelectedModel]=useState(''),[subject,setSubject]=useState('1003'),[task,setTask]=useState('T4_Meaningful_Text'),[detail,setDetail]=useState(null),[file,setFile]=useState(null),[tab,setTab]=useState('models');
  const load=useCallback(async()=>{try{const r=await api.get('/research');setData(r.data);setError('');}catch(e){setError(message(e));}},[]);useEffect(()=>{if(user.role==='teacher')load();},[load,user.role]);useEffect(()=>{if(data?.job.status!=='running')return;const t=setInterval(load,2500);return()=>clearInterval(t);},[data?.job.status,load]);
  const detailLoad=useCallback(()=>{setDetail(null);api.get(`/research/subjects/${subject}`,{params:{task}}).then(r=>setDetail(r.data)).catch(e=>toast.error(message(e)));},[subject,task]);useEffect(()=>{if(tab==='explore')detailLoad();},[tab,detailLoad]);
@@ -13,6 +47,8 @@ export default function Research(){const {user}=useAuth();const [data,setData]=u
  const upload=async()=>{setBusy(true);try{const form=new FormData();form.append('file',file);await api.post('/research/import',form);await load();toast.success('CSV tervalidasi. Pelatihan dimulai.');}catch(e){toast.error(message(e));}finally{setBusy(false);}};
  if(user.role!=='teacher')return <div className="page"><Back/><Notice warning>Laboratorium dataset hanya tersedia bagi guru/pendamping.</Notice></div>;if(error&&!data)return <div className="page"><Back/><p data-testid="research-error" className="error">{error}</p><Action data-testid="retry-research" onClick={load}>Coba lagi</Action></div>;if(!data)return <Loading/>;const r=data.reports.find(r=>r.id===selectedModel)||data.reports[0],running=data.job.status==='running';
  return <div className="page"><Back to="/teacher" text="Kembali ke ruang guru"/><PageHeading eyebrow="LABORATORIUM CORTEXIA" title="Data nyata. Proses terbuka." description="Eksplorasi, latih, dan tinjau model penelitian lokal."/>{tab!=='turead'&&<><Notice warning>ETDD70 menggunakan eye-tracker 250 Hz pada anak berbahasa Ceko, bukan webcam Indonesia. Evaluasi riset ini tidak digunakan untuk mendiagnosis atau menentukan profil siswa.</Notice><div className="stats-grid">{[[Users,data.participants,'Peserta asli'],[Database,data.recordings,'Rekaman'],[Layers,data.features,'Fitur numerik'],[Activity,'250 Hz','Eye-tracker']].map(([Icon,value,label],i)=><div className="stat" key={label}><span className="stat-icon"><Icon size={21}/></span><div><strong data-testid={`dataset-stat-${i}`}>{value}</strong><small>{label}</small></div></div>)}</div></>}<div className="tab-row">{[['models','Model & evaluasi'],...(data.turead?[['turead','TURead']]:[]),['explore','Jelajahi rekaman'],['import','Impor dataset']].map(([id,label])=><button key={id} className={tab===id?'active':''} data-testid={`research-tab-${id}`} onClick={()=>setTab(id)}>{label}</button>)}</div>
+ {tab==='models'&&data.dataset_quality&&<DatasetQualityCard quality={data.dataset_quality}/>}
+ {tab==='models'&&r?.participant_level&&<ParticipantMetricsCard metrics={r.participant_level} folds={r.folds}/>}
  {tab==='models'&&<><div className="research-intro"><div className="panel dataset-info"><span className="eyebrow">DATASET TERINTEGRASI</span><h2 data-testid="dataset-name">ETDD70 v2</h2><div className="dataset-tags"><span className="badge">Suku kata</span><span className="badge">Teks bermakna</span><span className="badge">Teks semu</span></div><div className="dataset-meta"><div><b>Partisipan</b>{data.age} · Bahasa {data.language}</div><div><b>Keseimbangan label</b>35 : 35 peserta</div><div><b>Sumber</b>{data.source}</div><div><b>Modalitas</b>Tatapan mata · tanpa audio</div></div><p className="readable-note" data-testid="dataset-citation">{data.citation}</p><div className="model-controls"><select data-testid="training-algorithm" className="field" value={algorithm} onChange={e=>setAlgorithm(e.target.value)} disabled={running}><option value="logistic">Logistic Regression</option><option value="forest">Random Forest</option></select><Action data-testid="train-model" busy={busy||running} onClick={train}><Play size={15}/>{running?'Melatih…':'Latih model'}</Action></div><p className="readable-note" data-testid="training-status">{running?'Memproses lima fold, peserta tidak saling bocor.':data.job.status==='failed'?data.job.message:'Pemrosesan CPU lokal · tidak menggunakan layanan AI berbayar.'}</p></div>{r&&<div className="panel"><div className="section-toolbar" style={{marginTop:0}}><h2>Hasil validasi</h2><span className="badge complete">Out-of-fold</span></div><select className="field" data-testid="select-model" value={r.id} onChange={e=>setSelectedModel(e.target.value)}>{data.reports.map(m=><option key={m.id} value={m.id}>{m.model_name} · {m.version}</option>)}</select><div className="research-score" data-testid="model-f1">{r.macro_f1.toFixed(4)}</div><p className="muted">Macro-F1 · baseline mayoritas {r.baseline_macro_f1.toFixed(4)}</p><div className="dataset-meta"><div><b>Akurasi</b><span data-testid="model-accuracy">{(r.accuracy*100).toFixed(2)}%</span></div><div><b>Data pelatihan</b>{r.participants} peserta · {r.samples} rekaman</div></div><p className="readable-note" data-testid="model-validation-method">{r.evaluation}</p><p className="readable-note">Sumber: {r.dataset} · Model {r.model_name} · {dateLabel(r.created_at)}</p></div>}</div>{r&&<><div className="two-columns mt-20"><section><h2 className="section-title">Kontribusi fitur model</h2><div className="feature-bars">{r.feature_importance.slice(0,6).map((f,i)=><div className="feature-bar" key={f.feature} data-testid={`feature-importance-${i}`}>{f.feature}<div><span style={{width:`${r.feature_importance[0].value?f.value/r.feature_importance[0].value*100:0}%`}}/></div></div>)}</div></section><section><h2 className="section-title">Confusion matrix</h2><div className="table-wrap"><table className="data-table" data-testid="confusion-matrix"><thead><tr><th>Aktual ↓ / Prediksi →</th><th>Label 0</th><th>Label 1</th></tr></thead><tbody>{r.confusion_matrix.map((row,i)=><tr key={i}><td>Label {i}</td>{row.map((v,j)=><td key={j}>{v}</td>)}</tr>)}</tbody></table></div><p className="readable-note">Label penelitian asli: 0 = non-dyslexic, 1 = dyslexic. Bukan label peserta aplikasi.</p></section></div><h2 className="section-title">Validasi per fold</h2><div className="table-wrap"><table className="data-table" data-testid="fold-results"><thead><tr><th>Fold</th><th>Peserta pelatihan</th><th>Peserta uji</th><th>Irisan peserta</th><th>Macro-F1</th></tr></thead><tbody>{r.folds.map(f=><tr key={f.fold}><td>{f.fold}</td><td>{f.train_participants}</td><td>{f.test_participants}</td><td>{f.overlap}</td><td>{f.macro_f1.toFixed(4)}</td></tr>)}</tbody></table></div></>}</>}
  {tab==='turead'&&data.turead&&<section className="panel"><h2>Estimasi kecepatan membaca TURead</h2>
  <p>{data.turead.selected_rows.toLocaleString('id-ID')} observasi membaca nyaring dari {data.turead.selected_participants} peserta. Evaluasi menggunakan lima fold dengan peserta terpisah, pada percobaan dengan kata target dibaca benar.</p>
