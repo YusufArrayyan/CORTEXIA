@@ -9,6 +9,7 @@ os.environ.setdefault("MONGO_URL", "mongodb://127.0.0.1:27017")
 os.environ.setdefault("DB_NAME", "cortexia_unit")
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+import analytics
 from analytics import align, analyze, clean_words, normalize, speech_metrics, validate_pcm, word_error_rate  # noqa: E402
 
 REF = "Rani pergi ke taman bunga, lalu duduk di bangku."  # 9 kata
@@ -60,6 +61,22 @@ def test_empty_hypothesis_is_all_deletions():
     a = align(REF, "...")
     assert a["wer"] == 100.0 and a["deletions"] == 9 and a["accuracy"] == 0.0
     assert word_error_rate("a b", "") == 100.0
+
+
+def test_whisper_directory_requires_selected_turbo_model(tmp_path, monkeypatch):
+    monkeypatch.setattr(analytics, "MODEL_DIR", tmp_path)
+    monkeypatch.setattr(analytics, "MIN_WHISPER_MODEL_BYTES", 100)
+    base = tmp_path / "base"
+    base.mkdir()
+    (base / "model.bin").write_bytes(b"x" * 200)
+    assert analytics.whisper_directory() is None
+
+    turbo = tmp_path / analytics.MODEL_NAME
+    turbo.mkdir()
+    for name in ("config.json", "preprocessor_config.json", "tokenizer.json", "vocabulary.json"):
+        (turbo / name).write_text("{}")
+    (turbo / "model.bin").write_bytes(b"x" * 200)
+    assert analytics.whisper_directory() == turbo
 
 
 # ---------- validasi audio & timestamp ----------

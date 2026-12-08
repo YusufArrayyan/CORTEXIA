@@ -8,13 +8,14 @@ from core import ROOT
 _model=None
 _lock=threading.Lock()
 MODEL_DIR=ROOT/'models'/'whisper'
+MODEL_NAME='large-v3-turbo'
+MIN_WHISPER_MODEL_BYTES=1_000_000_000
 def whisper_directory():
-    # A Windows checkout can contain text links instead of snapshot binaries.
-    for weights in sorted(MODEL_DIR.glob('**/model.bin')):
-        directory = weights.parent
-        if (weights.is_file() and weights.stat().st_size > 1024
-                and all((directory / name).is_file() for name in ('config.json', 'tokenizer.json', 'vocabulary.txt'))):
-            return directory
+    directory=MODEL_DIR/MODEL_NAME
+    weights=directory/'model.bin'
+    if (weights.is_file() and weights.stat().st_size>MIN_WHISPER_MODEL_BYTES
+            and all((directory/name).is_file() for name in ('config.json','preprocessor_config.json','tokenizer.json','vocabulary.json'))):
+        return directory
     return None
 
 def asr_ready():
@@ -44,7 +45,7 @@ def transcribe_pcm(pcm):
             texts.append(seg.text.strip())
             for w in seg.words or []:words.append({'word':w.word.strip(),'start':w.start,'end':w.end,'probability':w.probability})
         duration=float(info.duration) if _finite(info.duration) and info.duration>0 else len(pcm)/2/16000
-        return {'transcript':' '.join(texts),'words':words,'audio_duration':round(duration,2),'language':'id','model':'faster-whisper/base-int8'}
+        return {'transcript':' '.join(texts),'words':words,'audio_duration':round(duration,2),'language':'id','model':f'faster-whisper/{MODEL_NAME}-int8'}
 
 MIN_PCM_S=0.1          # audio hasil decode di bawah 0,1 detik dianggap kosong (bukan ambang analisis)
 

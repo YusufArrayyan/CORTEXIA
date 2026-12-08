@@ -1,6 +1,6 @@
 """Unduh sekali semua model lokal; tidak ada layanan inferensi berbayar.
 
-- Whisper base (faster-whisper)        -> models/whisper     (transkripsi bacaan)
+- Whisper large-v3-turbo (faster-whisper) -> models/whisper  (transkripsi bacaan)
 - Vosk model-id-id (bookbot-kids)      -> models/vosk-id     (pelafalan, ujaran anak)
 - Piper id_ID-news_tts-medium          -> models/piper       (suara contoh / game)
 """
@@ -15,7 +15,14 @@ PIPER = 'https://huggingface.co/rhasspy/piper-voices/resolve/main/id/id_ID/news_
 
 def whisper():
     from faster_whisper import WhisperModel
-    WhisperModel('base', device='cpu', compute_type='int8', download_root=str(ROOT / 'whisper'), cpu_threads=2)
+    from huggingface_hub import snapshot_download
+    target = ROOT / 'whisper' / 'large-v3-turbo'
+    snapshot_download(
+        'mobiuslabsgmbh/faster-whisper-large-v3-turbo',
+        local_dir=str(target),
+        allow_patterns=['config.json', 'model.bin', 'preprocessor_config.json', 'tokenizer.json', 'vocabulary.json'],
+    )
+    WhisperModel(str(target), device='cpu', compute_type='int8', cpu_threads=2)
     print('Whisper siap.')
 
 

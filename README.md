@@ -33,7 +33,7 @@ Lalu buka **http://localhost:3000**. Gunakan `localhost`, bukan `127.0.0.1`, kar
 
 | Fungsi | Model | Lokasi |
 |---|---|---|
-| Transkripsi bacaan | faster-whisper base (int8) | `backend/models/whisper` |
+| Transkripsi bacaan | faster-whisper large-v3-turbo (CPU int8) | `backend/models/whisper/large-v3-turbo` |
 | Pelafalan & kejelasan kata | Vosk/Kaldi `model-id-id` dari [bookbot-kids/speech-recognizer-bahasa-indonesian](https://github.com/bookbot-kids/speech-recognizer-bahasa-indonesian), dilatih dengan ujaran anak | `backend/models/vosk-id` |
 | Suara contoh & game | Piper `id_ID-news_tts-medium`, cadangan suara browser | `backend/models/piper` |
 | Pelacak mata | WebGazer 3.5.3 + MediaPipe FaceMesh (WASM) yang disajikan lokal | `frontend/public/mediapipe` |
