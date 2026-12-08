@@ -45,6 +45,9 @@
 .assessment-analytics .glossary dd { margin-left:0; }
 .assessment-analytics .details-list, .assessment-analytics .muted, .assessment-analytics .quality-reasons { font-size:1rem; }
 .assessment-analytics .readable-note, .assessment-analytics .metric-help, .assessment-analytics .metric-label { font-size:.875rem; }
+.assessment-page .assessment-analytics .legend { gap:.6rem; margin:1rem 0; color:#37334a; font-size:.875rem; line-height:1.4; }
+.assessment-page .assessment-analytics .legend span { min-height:2.25rem; gap:.5rem; padding:.35rem .7rem; border:1px solid #d5cedf; border-radius:999px; background:#fff; font-weight:600; }
+.assessment-page .assessment-analytics .legend i { width:.8rem; height:.8rem; flex:0 0 .8rem; border:1px solid #756985; }
 @media(max-width:1000px) { .student-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media(max-width:600px) {
  .assessment-shell .student-label { display:none; }
@@ -57,4 +60,6 @@
  .student-detail-entry { flex-direction:column; align-items:flex-start; }
  .student-detail-entry .action { white-space:normal; height:auto; }
  .assessment-analytics .results-summary { align-items:flex-start; flex-direction:column; gap:1rem; }
+ .assessment-page .assessment-analytics .legend { gap:.45rem; font-size:.8125rem; }
+ .assessment-page .assessment-analytics .legend span { padding:.3rem .55rem; }
 }

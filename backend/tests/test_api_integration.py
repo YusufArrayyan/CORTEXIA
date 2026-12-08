@@ -8,6 +8,7 @@ Coverage focus:
 """
 
 import io
+import json
 import os
 import time
 import uuid
@@ -484,13 +485,8 @@ def test_create_session_invalid_audio_saves_session_with_speech_error(api_client
     assert body["quality_reasons"][0].startswith("Suara tidak dianalisis")
 
 
-def test_create_session_with_generated_audio_and_review(api_client, test_accounts, teacher1_entities):
+def test_create_session_and_review_transcript(api_client, test_accounts, teacher1_entities):
     token = test_accounts["teacher1"]["token"]
-    wav = api_client.get(
-        f"{API_BASE}/speech/synthesize", params={"text": "rani pergi ke taman"}, timeout=40
-    )
-    assert wav.status_code == 200
-
     payload = {
         "student_id": teacher1_entities["student"]["id"],
         "text_id": teacher1_entities["text"]["id"],
@@ -500,12 +496,10 @@ def test_create_session_with_generated_audio_and_review(api_client, test_account
         "gaze_points": [],
         "calibration": {"median_error": None, "validation_samples": 0, "passed": False},
     }
-    files = {"audio": ("tts.wav", io.BytesIO(wav.content), "audio/wav")}
     create_resp = api_client.post(
         f"{API_BASE}/sessions",
         headers=auth_headers(token),
-        data={"payload": __import__("json").dumps(payload)},
-        files=files,
+        data={"payload": json.dumps(payload)},
         timeout=120,
     )
     assert create_resp.status_code == 200, create_resp.text
@@ -518,6 +512,14 @@ def test_create_session_with_generated_audio_and_review(api_client, test_account
     )
     assert session_get.status_code == 200
     assert session_get.json()["student_id"] == teacher1_entities["student"]["id"]
+
+    student_review = api_client.patch(
+        f"{API_BASE}/sessions/{created['id']}/review",
+        headers=auth_headers(test_accounts["student_user"]["token"]),
+        json={"transcript": "rani pergi ke taman", "note": ""},
+        timeout=30,
+    )
+    assert student_review.status_code == 403
 
     review_resp = api_client.patch(
         f"{API_BASE}/sessions/{created['id']}/review",

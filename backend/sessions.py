@@ -239,7 +239,9 @@ async def review(id:str,data:Correction,user=Depends(current_user)):
     if 'fluency' in doc['metrics']:
         result['metrics']['fluency'] = doc['metrics']['fluency']
     history={'previous_transcript':doc['transcript'],'transcript':data.transcript,'note':data.note,'reviewer_id':user['id'],'created_at':now()}
-    await db.sessions.update_one({'id':id,'owner_id':data_owner(user)},{'$set':{**result,'transcript':data.transcript,'reviewed':True},'$push':{'reviews':history}})
+    access_query={'id':id,**await session_access_query(user)}
+    updated=await db.sessions.update_one(access_query,{'$set':{**result,'transcript':data.transcript,'reviewed':True},'$push':{'reviews':history}})
+    if not updated.matched_count:raise HTTPException(404,'Sesi tidak ditemukan.')
     await audit(user['id'],'review_transcript',id);return await owned(id,user)
 
 @router.delete('/sessions/{id}')

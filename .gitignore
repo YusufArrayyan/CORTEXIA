@@ -89,6 +89,11 @@ frontend/node_modules/.cache/default-development/0.pack
 
 # Local tooling
 .claude/
+.document_tools/
+
+# Downloaded local speech models
+/backend/models/whisper/base/
+/backend/models/whisper/large-v3-turbo/
 
 # Local exports contain participant data and must not be committed.
 /test_reports/local-assessments/

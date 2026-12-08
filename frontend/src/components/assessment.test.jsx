@@ -23,7 +23,7 @@ beforeEach(() => {
 });
 afterEach(async () => {await act(async () => root.unmount()); container.remove();});
 const session = () => normalizeSession({id:'test-session', student_alias:'Pembaca Uji', text_title:'Bacaan Uji',
-  created_at:'2026-11-29', profile:'Latihan ketepatan kata', quality:'parsial',
+  created_at:'2026-11-29', profile:'Latihan ketepatan kata', quality:'parsial',transcript:'rani pergi ke taman',
   metrics:{accuracy:75, wpm:62, on_text_percent:null, speech_reliable:true,
     annotations:[{index:0,type:'substitute',word:'buku',spoken:'buka'}]}});
 async function mount(element) {await act(async () => root.render(<MemoryRouter initialEntries={['/results/test-session']}><Routes><Route path="/results/:id" element={element}/></Routes></MemoryRouter>));}
@@ -70,11 +70,24 @@ test('student opens all detail panels and returns without another fetch or resco
 
 test('teacher gets shared analytics with existing review and PDF controls', async () => {
   mockRole='teacher'; api.get.mockResolvedValue({data:session()});
+  api.patch.mockResolvedValue({data:normalizeSession({...session(),transcript:'rani membaca buku',reviewed:true})});
   await mount(<Results/>);
   expect(container.textContent).toContain('Analisis sesi membaca');
   expect(container.querySelector('[data-testid="download-report"]')).not.toBeNull();
   await click('result-tab-speech');
   await click('edit-transcript');
-  expect(container.querySelector('[data-testid="corrected-transcript"]')).not.toBeNull();
+  const transcript=container.querySelector('[data-testid="corrected-transcript"]');
+  expect(transcript).not.toBeNull();
+  expect(container.textContent).toContain('transkrip otomatis awal tetap tersimpan');
+  await act(async () => {
+    transcript.value='rani membaca buku';
+    container.querySelector('[data-testid="save-review"]').closest('form')
+      .dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));
+    await new Promise(resolve=>setTimeout(resolve,0));
+  });
+  expect(api.patch).toHaveBeenCalledWith('/sessions/test-session/review',{
+    transcript:'rani membaca buku',note:''
+  });
+  expect(container.querySelector('[data-testid="session-transcript"]').textContent).toBe('rani membaca buku');
   expect(api.get).toHaveBeenCalledTimes(1);
 });
