@@ -36,6 +36,16 @@ class FakeCollection:
     async def insert_one(self, doc):
         self.rows.append(doc.copy())
 
+    async def update_one(self, query, update, upsert=False):
+        row = next(
+            (row for row in self.rows if all(row.get(key) == value for key, value in query.items())),
+            None,
+        )
+        if row:
+            row.update(update.get("$set", {}))
+        elif upsert:
+            self.rows.append({**query, **update.get("$set", {})})
+
     async def count_documents(self, query=None):
         query = query or {}
         return sum(1 for row in self.rows if self._matches(row, query))
@@ -59,11 +69,34 @@ class FakeCollection:
 
 
 class FakeDB:
-    def __init__(self, users=None, students=None, sessions=None, practices=None):
+    def __init__(self, users=None, students=None, sessions=None, practices=None, texts=None):
         self.users = FakeCollection(users)
         self.students = FakeCollection(students)
         self.sessions = FakeCollection(sessions)
         self.practices = FakeCollection(practices)
+        self.texts = FakeCollection(texts)
+
+
+def test_initialize_content_updates_existing_story_with_corti_and_new_cover(monkeypatch):
+    fake_db = FakeDB(
+        texts=[
+            {
+                "id": "rani-taman",
+                "title": "Petualangan Rani di Taman Ajaib",
+                "content": "Pagi ini, Rani pergi ke taman.",
+                "owner_id": "shared",
+            }
+        ]
+    )
+    monkeypatch.setattr(content, "db", fake_db)
+
+    asyncio.run(content.initialize_content())
+
+    story = fake_db.texts.rows[0]
+    assert story["title"] == "Petualangan Corti di Taman Ajaib"
+    assert "Corti" in story["content"] and "Rani" not in story["content"]
+    assert story["image"] == "/assets/corti-jungle-ladybug.png"
+    assert story["word_count"] == len(story["content"].split())
 
 
 def test_add_student_for_teacher_stores_profile_without_login_code(monkeypatch):
