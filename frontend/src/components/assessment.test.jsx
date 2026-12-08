@@ -91,3 +91,68 @@ test('teacher gets shared analytics with existing review and PDF controls', asyn
   expect(container.querySelector('[data-testid="session-transcript"]').textContent).toBe('rani membaca buku');
   expect(api.get).toHaveBeenCalledTimes(1);
 });
+
+test('teacher analytics packages explanations into popovers, signal cards, and limitations modal', async () => {
+  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
+  mockRole = 'teacher';
+  const richSession = normalizeSession({
+    ...session(),
+    quality: 'layak',
+    quality_reasons: [
+      'Suara memadai (transkrip sudah ditinjau pendamping).',
+      'Tatapan memadai (kalibrasi layak, cakupan 100.0%).',
+    ],
+    recommendations: ['Saran 1', 'Saran 2', 'Saran 3', 'Saran 4'],
+    limitations: [
+      'Akurasi kata berasal dari transkripsi, bukan penilaian fonem.',
+      'Fiksasi webcam dideteksi dengan I-DT sederhana; ketelitian jauh di bawah eye-tracker laboratorium.',
+    ],
+    metrics: {
+      accuracy: 50,
+      wer: 50,
+      wpm: 84.1,
+      on_text_percent: 61.5,
+      speech_reliable: true,
+      gaze_usable: true,
+      annotations: [{index: 0, type: 'substitute', word: 'buku', spoken: 'buka'}],
+      multimodal: {
+        basis: 'suara + tatapan',
+        multimodal_complete: true,
+        pattern: 'Kesalahan ucap dan alur visual tidak teratur (belum pada kata yang sama)',
+        explanation: 'Ucapan banyak meleset (WER 50.0%) dan pola tatapan tidak teratur.',
+        concordance: 0,
+        concordant: false,
+        speech_error_words: 16,
+        agreement_words: [],
+        signals: {word_accuracy_low: true, fluency_low: false, gaze_irregular: true, gaze_reasons: ['tatapan di teks 61.5% < 65%']},
+      },
+    },
+  });
+  api.get.mockResolvedValue({data: richSession});
+  await mount(<Results/>);
+
+  // Metric cards show concise status pills by default; detailed help opens via popover trigger.
+  expect(container.textContent).toContain('Perlu latihan · target ≥ 80%');
+  expect(container.textContent).toContain('Lancar · target ≥ 60');
+  expect(document.querySelector('[data-testid="metric-help-accuracy"]')).toBeNull();
+  await click('metric-help-trigger-accuracy');
+  expect(document.querySelector('[data-testid="metric-help-accuracy"]').textContent).toContain('100% − WER');
+
+  // Recommendations cap at 3 initially with an expand button.
+  expect(container.querySelectorAll('.action-steps li')).toHaveLength(3);
+  expect(container.textContent).toContain('Lihat 1 saran lainnya');
+
+  // Multimodal panel presents structured signal cards and hides raw rule prose inside disclosure.
+  const fusion = container.querySelector('[data-testid="fusion-panel"]');
+  expect(fusion.textContent).toContain('WER 50%');
+  expect(fusion.textContent).toContain('61.5% di teks');
+  expect(fusion.textContent).toContain('0 dari 16 kata salah ucap sulit ditatap');
+
+  // Limitations are packaged in a dialog rather than bloating the sidebar.
+  expect(document.querySelector('[data-testid="limitations-dialog"]')).toBeNull();
+  await click('limitations-toggle');
+  const dialog = document.querySelector('[data-testid="limitations-dialog"]');
+  expect(dialog).not.toBeNull();
+  expect(dialog.textContent).toContain('Akurasi kata');
+  expect(dialog.textContent).toContain('Pelacakan webcam');
+});
