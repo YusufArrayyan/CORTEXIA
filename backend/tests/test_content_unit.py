@@ -77,7 +77,7 @@ class FakeDB:
         self.texts = FakeCollection(texts)
 
 
-def test_initialize_content_updates_existing_story_with_corti_and_new_cover(monkeypatch):
+def test_initialize_content_updates_existing_story_and_seeds_bird_story(monkeypatch):
     fake_db = FakeDB(
         texts=[
             {
@@ -97,6 +97,17 @@ def test_initialize_content_updates_existing_story_with_corti_and_new_cover(monk
     assert "Corti" in story["content"] and "Rani" not in story["content"]
     assert story["image"] == "/assets/corti-jungle-ladybug.png"
     assert story["word_count"] == len(story["content"].split())
+
+    bird_story = next(
+        row for row in fake_db.texts.rows if row["id"] == "twirli-bird-book"
+    )
+    assert bird_story["title"] == "Twirli and Corti’s Bird Book Adventure"
+    assert bird_story["image"] == "/assets/twirli-bird-book.png"
+    assert bird_story["owner_id"] == "shared"
+    assert bird_story["word_count"] == len(bird_story["content"].split())
+
+    asyncio.run(content.initialize_content())
+    assert len(fake_db.texts.rows) == 2
 
 
 def test_add_student_for_teacher_stores_profile_without_login_code(monkeypatch):

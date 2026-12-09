@@ -73,23 +73,42 @@ class TextInput(BaseModel):
 
 
 async def initialize_content():
-    text = {
-        'id': 'rani-taman',
-        'title': 'Petualangan Corti di Taman Ajaib',
-        'content': (
-            'Pagi ini, Corti pergi ke taman bunga bersama Ibu. Di sana, Corti '
-            'melihat kupu-kupu berwarna kuning terbang riang di atas kelopak '
-            'mawar. “Lihat Ibu, kupu-kupunya indah sekali!” seru Corti sambil '
-            'tersenyum manis.'
-        ),
-        'level': 2,
-        'source': 'Teks dari UI Reading Assessment lampiran pengguna',
-        'image': '/assets/corti-jungle-ladybug.png',
-        'owner_id': 'shared',
-        'word_count': 33,
-    }
-    text['word_count'] = len(text['content'].split())
-    await db.texts.update_one({'id': text['id']}, {'$set': text}, upsert=True)
+    stories = [
+        {
+            'id': 'rani-taman',
+            'title': 'Petualangan Corti di Taman Ajaib',
+            'content': (
+                'Pagi ini, Corti pergi ke taman bunga bersama Ibu. Di sana, Corti '
+                'melihat kupu-kupu berwarna kuning terbang riang di atas kelopak '
+                'mawar. “Lihat Ibu, kupu-kupunya indah sekali!” seru Corti sambil '
+                'tersenyum manis.'
+            ),
+            'level': 2,
+            'source': 'Teks dari UI Reading Assessment lampiran pengguna',
+            'image': '/assets/corti-jungle-ladybug.png',
+            'owner_id': 'shared',
+        },
+        {
+            'id': 'twirli-bird-book',
+            'title': 'Twirli and Corti’s Bird Book Adventure',
+            'content': (
+                'Pagi ini, Twirli dan Corti membaca buku burung. Di taman, '
+                'mereka melihat burung biru hinggap di dahan. Burung itu '
+                'berkicau dengan suara merdu. Twirli menunjuk sayapnya yang '
+                'lebar. Corti tersenyum dan membaca nama burung itu. Mereka '
+                'lalu menggambar burung bersama.'
+            ),
+            'level': 2,
+            'source': 'Cerita pengujian transkripsi Bahasa Indonesia',
+            'image': '/assets/twirli-bird-book.png',
+            'owner_id': 'shared',
+        },
+    ]
+    for story in stories:
+        story['word_count'] = len(story['content'].split())
+        await db.texts.update_one(
+            {'id': story['id']}, {'$set': story}, upsert=True
+        )
 
 
 def _student_profile_filter(user, profile_id):
